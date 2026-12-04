@@ -22,6 +22,7 @@ add_library(imgui STATIC ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IM
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_link_libraries(imgui PUBLIC d3d11 dxgi d3dcompiler dwmapi)
 add_executable(Blossom WIN32 src/main.cpp src/blossom.cpp)
+set_target_properties(Blossom PROPERTIES OUTPUT_NAME "MOON")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/fonts.rc")
   enable_language(RC)
   target_sources(Blossom PRIVATE generated/fonts.rc)

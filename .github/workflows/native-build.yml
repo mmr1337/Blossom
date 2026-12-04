@@ -1,4 +1,4 @@
-name: Build Blossom native Windows x64
+name: Build MOON native Windows x64
 on:
   push:
     branches: [native-win64-build]
@@ -27,8 +27,8 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
-          name: Blossom-Windows-x64
+          name: MOON-Windows-x64
           path: |
-            build/Release/Blossom.exe
+            build/Release/MOON.exe
             native/generated/FONT-LICENSES.txt
           if-no-files-found: error

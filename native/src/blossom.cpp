@@ -36,6 +36,7 @@ std::string trim(std::string s){auto a=s.find_first_not_of(" \t\r\n");if(a==std:
 std::map<std::string,ImFont*> fonts;
 struct MoltoIcon { const char* name; int shard; ImWchar cp; };
 static const MoltoIcon moltoIcons[]={
+ {"logo",7,58636}, // Solar moon-bold, solar-5
  {"target",2,59631}, // target-fill
  {"bullet",5,60102}, // crosshair-simple-fill
  {"smile",4,59599}, // smiley-fill
@@ -55,14 +56,15 @@ static const MoltoIcon moltoIcons[]={
  {"reset",4,59864}, // arrow-counter-clockwise-bold
  {"close",5,60766}, // x-bold
 };
-static ImFont* moltoFonts[7]{};
+static ImFont* moltoFonts[8]{};
+static const ImWchar moltoRange7[]={58636,58636,0};
 static const ImWchar moltoRange1[]={59290,59290,60681,60681,0};
 static const ImWchar moltoRange2[]={59631,59631,59897,59897,60300,60300,60660,60660,0};
 static const ImWchar moltoRange3[]={60297,60297,59558,59558,59187,59187,0};
 static const ImWchar moltoRange4[]={59599,59599,59864,59864,0};
 static const ImWchar moltoRange5[]={60102,60102,60264,60264,60138,60138,60039,60039,60766,60766,0};
 static const ImWchar moltoRange6[]={60127,60127,60713,60713,0};
-static const ImWchar* moltoRanges[]={nullptr,moltoRange1,moltoRange2,moltoRange3,moltoRange4,moltoRange5,moltoRange6};
+static const ImWchar* moltoRanges[]={nullptr,moltoRange1,moltoRange2,moltoRange3,moltoRange4,moltoRange5,moltoRange6,moltoRange7};
 static bool iconGlyph(const std::string& name,ImFont*& font,ImWchar& cp){
  for(const auto& item:moltoIcons)if(name==item.name){font=moltoFonts[item.shard];cp=item.cp;return font&&font->FindGlyphNoFallback(cp);}
  return false;
@@ -93,7 +95,7 @@ void LoadFonts(){
 #endif
  #ifdef _WIN32
  // Molto's own Phosphor font shards, subset at build time.
- for(int shard=1;shard<=6;++shard){
+ for(int shard=1;shard<=7;++shard){
  HRSRC res=FindResourceW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2000+shard),MAKEINTRESOURCEW(10));
  if(!res)continue;HGLOBAL loaded=LoadResource(GetModuleHandleW(nullptr),res);void* bytes=LockResource(loaded);
  DWORD length=SizeofResource(GetModuleHandleW(nullptr),res);
@@ -144,8 +146,8 @@ struct Interface::Impl{
    dl->AddText(font,size,V(px,py),C(fg),utf8);
    return;
  }
- // Only the original Blossom brand mark and resource-free development builds use legacy drawing.
- if(name=="search"){dl->AddCircle(V(x+size*.41f,y+size*.41f),size*.28f,C(fg),0,1.5f);line(V(x+size*.61f,y+size*.61f),V(x+size*.92f,y+size*.92f),fg,1.6f);return;}auto& icons=data["icons"];if(!icons.contains(name))return;float z=size/16;for(auto& a:icons[name]){if(!a.is_array()||a.size()<6)continue;const char* k=a[0]=="h"?bg:fg;float px=a[1].get<float>()*z+x,py=a[2].get<float>()*z+y,w=a[3].get<float>()*z,h=a[4].get<float>()*z,rad=std::min({a[5].get<float>()*z,w/2,h/2});if(a.size()<7||a[6]==0){fill({px,py,w,h},k,rad);continue;}float angle=a[6].get<float>()*3.14159265f/180;ImVec2 pts[4];float cx=px+w/2,cy=py+h/2;for(int j=0;j<4;j++){float xx=(j==0||j==3?-1:1)*w/2,yy=(j<2?-1:1)*h/2;pts[j]=V(cx+xx*std::cos(angle)-yy*std::sin(angle),cy+xx*std::sin(angle)+yy*std::cos(angle));}dl->AddConvexPolyFilled(pts,4,C(k));}}
+ // Resource-free development builds use legacy drawing. The released UI embeds Solar moon-bold.
+ if(name=="logo"){dl->AddCircleFilled(V(x+size*.46f,y+size*.53f),size*.43f,C(fg));dl->AddCircleFilled(V(x+size*.69f,y+size*.31f),size*.37f,C(bg));return;}if(name=="search"){dl->AddCircle(V(x+size*.41f,y+size*.41f),size*.28f,C(fg),0,1.5f);line(V(x+size*.61f,y+size*.61f),V(x+size*.92f,y+size*.92f),fg,1.6f);return;}auto& icons=data["icons"];if(!icons.contains(name))return;float z=size/16;for(auto& a:icons[name]){if(!a.is_array()||a.size()<6)continue;const char* k=a[0]=="h"?bg:fg;float px=a[1].get<float>()*z+x,py=a[2].get<float>()*z+y,w=a[3].get<float>()*z,h=a[4].get<float>()*z,rad=std::min({a[5].get<float>()*z,w/2,h/2});if(a.size()<7||a[6]==0){fill({px,py,w,h},k,rad);continue;}float angle=a[6].get<float>()*3.14159265f/180;ImVec2 pts[4];float cx=px+w/2,cy=py+h/2;for(int j=0;j<4;j++){float xx=(j==0||j==3?-1:1)*w/2,yy=(j<2?-1:1)*h/2;pts[j]=V(cx+xx*std::cos(angle)-yy*std::sin(angle),cy+xx*std::sin(angle)+yy*std::cos(angle));}dl->AddConvexPolyFilled(pts,4,C(k));}}
  bool hover(Rect r){return (!popupRendering||popupOpen)&&(overlayPass||(!searchOpen&&!popupOpen))&&clip.has(mouse)&&r.has(mouse)&&shown&&dragMode!="section"&&dragMode!="section_settle";}
  bool hit(Rect r,int btn=0){if(!consumed&&hover(r)&&ImGui::IsMouseClicked(btn)){consumed=true;return true;}return false;}
  bool button(Rect r,const std::string& id,const std::string& text,bool center=true){bool h=hover(r);float a=A(id+"/hover",h?1:0,Fast);Color bg=mix(col("Element"),col("HoveredElement"),std::clamp(a,0.f,1.f));if(h&&ImGui::IsMouseDown(0))bg=mix(bg,col("Inline"),.5f);gradient(r,bg,3);border(r,"Outline",3);label({r.x+5,r.y,r.w-10,r.h},text,"Text",12,center);return hit(r);}
@@ -215,7 +217,7 @@ struct Interface::Impl{
  else{y+=afterCategory?25:32;out.push_back({str(n,"Name"),str(n,"Icon"),y-14,false});hadTab=true;afterCategory=false;}}
  return out;}
  float minWindowHeight(){float bottom=0;for(auto& n:navPositions())bottom=std::max(bottom,n.y+(n.category?12:28));return std::max(380.f,std::ceil((bottom+6+28+10)/2)*2);}
- void drawWindow(){float a=windowAlpha.step(shown?1:0,dt,shown?Smooth:Fast);scale.step(shown?1:.97f,dt,shown?Smooth:Fast);if(a<.003f&&!shown)return;alpha=std::clamp(a,0.f,1.f);float x=wx.step(gx,dt,Follow),y=wy.step(gy,dt,Follow),w=ww.step(gw,dt,Follow),h=wh.step(gh,dt,Follow);float sc=scale.x;x+=(1-sc)*w/2;y+=(1-sc)*h/2;w*=sc;h*=sc;Rect win{x,y,w,h};markRegion(win,11);shadow(win,6);fill(win,"Background",6);border(win,"Outline",6);fill({x+142,y,w-142,h},"Tab",6);line(V(x+141,y),V(x+141,y+h),"Outline");icon("logo",x+20,y+15,20,"Accent");label({x+51,y+11,87,28},"Blossom","Text",16,false,true);
+ void drawWindow(){float a=windowAlpha.step(shown?1:0,dt,shown?Smooth:Fast);scale.step(shown?1:.97f,dt,shown?Smooth:Fast);if(a<.003f&&!shown)return;alpha=std::clamp(a,0.f,1.f);float x=wx.step(gx,dt,Follow),y=wy.step(gy,dt,Follow),w=ww.step(gw,dt,Follow),h=wh.step(gh,dt,Follow);float sc=scale.x;x+=(1-sc)*w/2;y+=(1-sc)*h/2;w*=sc;h*=sc;Rect win{x,y,w,h};markRegion(win,11);shadow(win,6);fill(win,"Background",6);border(win,"Outline",6);fill({x+142,y,w-142,h},"Tab",6);line(V(x+141,y),V(x+141,y+h),"Outline");icon("logo",x+20,y+15,20,"Accent");label({x+51,y+11,87,28},"MOON","Text",16,false,true);
  auto nav=navPositions();float dest=67;for(auto& n:nav)if(!n.category&&n.name==tab)dest=n.y+1;
  float ay=y+tabY.step(dest,dt,Soft);
  Rect oldClip=clip;clip=intersect(clip,{x,y+49,141,std::max(0.f,h-93)});dl->PushClipRect(clip.a(),clip.b(),true);
@@ -272,7 +274,7 @@ struct Interface::Impl{
  overlayPass=true;bool saveShown=shown;shown=true;
  auto textW=[&](const std::string& str,float sz=12.f){auto* f=pickFont(family,casing=="Bold Case"?"Bold":weight);return f->CalcTextSizeA(sz,10000,0,caseText(str).c_str()).x;};
  float wa=waterAlpha.step(flag("Watermark")?1:0,dt,Smooth),ha=hotAlpha.step(flag("Hotkey List")?1:0,dt,Smooth);
- const std::string w1="blossom.lua",w2="operation one",w3="Preview (@local)";
+ const std::string w1="MOON",w2="operation one",w3="Preview (@local)";
  float wmW=8+16+8+textW(w1)+8+1+8+textW(w2)+8+1+8+13+8+textW(w3)+10;
  if(!wmMoved)wm=V((stageW-wmW)/2,stageH-44);if(!hkMoved)hk=V(14,stageH/2-150);
  auto plate=[&](Rect r){markRegion(r,2);fill(r,"Background",6);border(r,"Outline",6);};
@@ -314,8 +316,9 @@ int RunNativeTests(){
  int failures=0;auto check=[&](bool ok,const char* name){std::printf("%s: %s\n",name,ok?"PASS":"FAIL");if(!ok)++failures;};
  check(fonts.size()>=28,"embedded font assets");
  check(io.Fonts->Build(),"font atlas");
- for(const auto& entry:moltoIcons){ImFont* f=nullptr;ImWchar cp=0;check(iconGlyph(entry.name,f,cp),"Molto Phosphor glyph present");}
- check(sizeof(moltoIcons)/sizeof(moltoIcons[0])==18,"all mapped icon roles");
+ for(const auto& entry:moltoIcons){ImFont* f=nullptr;ImWchar cp=0;check(iconGlyph(entry.name,f,cp),"Molto icon glyph present");}
+ check(sizeof(moltoIcons)/sizeof(moltoIcons[0])==19,"all mapped icon roles");
+ {ImFont* f=nullptr;ImWchar cp=0;check(iconGlyph("logo",f,cp)&&cp==58636&&f==moltoFonts[7],"exact Solar moon-bold logo");}
  const char* families[]={"Inter","Roboto","Montserrat","Source Sans Pro","Ubuntu","Nunito","Arimo"};
  std::set<ImFont*> unique;for(auto family:families){for(auto weight:{"Regular","Medium","SemiBold","Bold"})check(fonts.count(std::string(family)+"/"+weight)>0,"font face available");unique.insert(pickFont(family,"Regular"));}
  check(unique.size()==7,"separate font families");

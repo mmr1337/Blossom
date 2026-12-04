@@ -170,20 +170,20 @@ static LRESULT WINAPI WndProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int){
  if(command&&std::wcsstr(command,L"--render-test"))return renderTest();
  ImGui_ImplWin32_EnableDpiAwareness();
- WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=WndProc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"BlossomNativeUI";wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
+ WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=WndProc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"MoonNativeUI";wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
  if(!RegisterClassExW(&wc))return 1;
  RECT a=workArea();
- HWND hwnd=CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP|WS_EX_APPWINDOW,wc.lpszClassName,L"Blossom",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
+ HWND hwnd=CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP|WS_EX_APPWINDOW,wc.lpszClassName,L"MOON",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
  bool initialized=hwnd&&initDevice();
  if(initialized&&!createComposition(hwnd,a.right-a.left,a.bottom-a.top)){
    // Recreate with layered styles for systems without GPU composition support.
    DestroyWindow(hwnd);MSG stale{};while(PeekMessageW(&stale,nullptr,WM_QUIT,WM_QUIT,PM_REMOVE)){}
-   hwnd=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,wc.lpszClassName,L"Blossom (compatibility mode)",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
+   hwnd=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,wc.lpszClassName,L"MOON (compatibility mode)",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
    initialized=hwnd&&createSurface(a.right-a.left,a.bottom-a.top);
  }
  if(!initialized){
    cleanup();if(hwnd)DestroyWindow(hwnd);UnregisterClassW(wc.lpszClassName,instance);
-   MessageBoxW(nullptr,L"Could not initialize the DirectX 11 transparent UI.",L"Blossom",MB_ICONERROR);return 2;
+   MessageBoxW(nullptr,L"Could not initialize the DirectX 11 transparent UI.",L"MOON",MB_ICONERROR);return 2;
  }
  IMGUI_CHECKVERSION();ImGui::CreateContext();ImGui::GetIO().IniFilename=nullptr;blossom::LoadFonts();
  bool win=ImGui_ImplWin32_Init(hwnd),dx=win&&ImGui_ImplDX11_Init(device,context);
@@ -211,6 +211,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int){
    }
  }
  ImGui_ImplDX11_Shutdown();ImGui_ImplWin32_Shutdown();ImGui::DestroyContext();cleanup();DestroyWindow(hwnd);UnregisterClassW(wc.lpszClassName,instance);
- if(result)MessageBoxW(nullptr,L"Transparent UI rendering failed.",L"Blossom",MB_ICONERROR);
+ if(result)MessageBoxW(nullptr,L"Transparent UI rendering failed.",L"MOON",MB_ICONERROR);
  return result;
 }

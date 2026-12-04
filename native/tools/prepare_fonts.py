@@ -83,8 +83,24 @@ for shard in range(1,7):
     record(2000+shard,b.getvalue())
 licenses.append("Icons: Phosphor via Molto, https://molto.pages.dev/ ; https://github.com/notpoiu/Molto/tree/"+MOLTO_PIN+"\n"+fetch("https://raw.githubusercontent.com/phosphor-icons/core/main/LICENSE").decode("utf-8-sig"))
 print(f"Verified and embedded {len(ICON_MAP)} Molto Phosphor glyphs.")
+# Exact Solar logo requested by the user: moon-bold, shard 5.
+SOLAR_BASE="https://raw.githubusercontent.com/notpoiu/Molto/"+MOLTO_PIN+"/site/fonts/solar/"
+moon_cp=json.loads(fetch(SOLAR_BASE+"solar-5.codepoints.json"))["icons"]["moon-bold"]
+assert moon_cp==58636
+moon_font=TTFont(io.BytesIO(fetch(SOLAR_BASE+"solar-5.ttf")))
+assert moon_cp in moon_font.getBestCmap()
+moon_options=subset.Options()
+moon_options.name_IDs=["*"]
+moon_sub=subset.Subsetter(options=moon_options)
+moon_sub.populate(unicodes={moon_cp})
+moon_sub.subset(moon_font)
+moon_bytes=io.BytesIO()
+moon_font.save(moon_bytes)
+record(2007,moon_bytes.getvalue())
+licenses.append("Solar moon-bold by 480 Design; via Molto, https://molto.pages.dev/icons/#solar/moon-bold?q=moon ; CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ . Subset to one glyph and rendered in the UI accent color.")
+print("Verified and embedded exact Solar moon-bold glyph U+%04X"%moon_cp)
 (OUT/"FONT-LICENSES.txt").write_text("\n\n".join(licenses),encoding="utf-8")
 resources.append(f'1999 RCDATA "{(OUT/"FONT-LICENSES.txt").as_posix()}"')
 (OUT/"fonts.rc").write_text("\n".join(resources)+"\n",encoding="ascii")
-assert len(resources)==35
+assert len(resources)==36
 print(f"Prepared {len(resources)-1} embedded text/icon font resources and license resource.")
