@@ -2,23 +2,18 @@ name: Build Blossom native Windows x64
 on:
   push:
     branches: [native-win64-build]
-    paths: [native-source.b64, .github/workflows/native-build.yml]
+    paths: ['native/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'Add isolated Windows x64 native UI build'
     runs-on: windows-2022
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Compile Blossom')
     steps:
       - uses: actions/checkout@v4
-      - name: Extract native source
-        shell: pwsh
-        run: |
-          [IO.File]::WriteAllBytes("native-source.zip", [Convert]::FromBase64String((Get-Content native-source.b64 -Raw)))
-          Expand-Archive native-source.zip -DestinationPath native-source
       - name: Configure
-        run: cmake -S native-source -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+        run: cmake -S native -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Compile
         run: cmake --build build --config Release --parallel 2
       - name: Test springs
