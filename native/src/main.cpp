@@ -1,5 +1,7 @@
 #include <windows.h>
 #include <d3d11.h>
+#include <dxgi1_3.h>
+#include <dcomp.h>
 #include <imgui.h>
 #include <imgui_impl_win32.h>
 #include <imgui_impl_dx11.h>
@@ -8,10 +10,11 @@
 #include <thread>
 #include <cstring>
 #include <cwchar>
+#include <vector>
 
 // Standalone UI host. Nothing hooks or renders into another application.
-// A premultiplied BGRA D3D11 surface is presented as a per-pixel-alpha Win32
-// layered window. Pixels with zero alpha are invisible and pass mouse input.
+// GPU composition is the normal path; the layered-window CPU path is only a fallback.
+// A bounded window region keeps clicks outside the interface available to the desktop.
 namespace {
 ID3D11Device* device=nullptr;
 ID3D11DeviceContext* context=nullptr;
@@ -22,6 +25,53 @@ HBITMAP bitmap=nullptr;
 HGDIOBJ oldBitmap=nullptr;
 void* pixels=nullptr;
 UINT width=0,height=0,nextW=0,nextH=0;
+IDXGISwapChain1* swapChain=nullptr;
+IDCompositionDevice* composition=nullptr;
+IDCompositionTarget* compositionTarget=nullptr;
+IDCompositionVisual* visual=nullptr;
+bool gpuComposition=false;
+std::vector<blossom::SurfaceRegion> lastRegions;
+template<class T> void release(T*& p){if(p){p->Release();p=nullptr;}}
+void releaseComposition(){
+ if(context)context->OMSetRenderTargets(0,nullptr,nullptr);
+ release(target);release(visual);release(compositionTarget);release(composition);release(swapChain);
+ gpuComposition=false;width=height=0;lastRegions.clear();
+}
+bool makeSwapTarget(){
+ ID3D11Texture2D* back=nullptr;
+ if(FAILED(swapChain->GetBuffer(0,IID_PPV_ARGS(&back))))return false;
+ HRESULT hr=device->CreateRenderTargetView(back,nullptr,&target);release(back);return SUCCEEDED(hr);
+}
+bool createComposition(HWND hwnd,UINT w,UINT h){
+ IDXGIDevice* dxgi=nullptr;IDXGIAdapter* adapter=nullptr;IDXGIFactory2* factory=nullptr;
+ HRESULT hr=device->QueryInterface(IID_PPV_ARGS(&dxgi));
+ if(SUCCEEDED(hr))hr=dxgi->GetAdapter(&adapter);
+ if(SUCCEEDED(hr))hr=adapter->GetParent(IID_PPV_ARGS(&factory));
+ DXGI_SWAP_CHAIN_DESC1 desc{};desc.Width=w;desc.Height=h;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;desc.BufferCount=2;desc.Scaling=DXGI_SCALING_STRETCH;desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;desc.AlphaMode=DXGI_ALPHA_MODE_PREMULTIPLIED;
+ if(SUCCEEDED(hr))hr=factory->CreateSwapChainForComposition(device,&desc,nullptr,&swapChain);
+ if(SUCCEEDED(hr))hr=DCompositionCreateDevice(dxgi,IID_PPV_ARGS(&composition));
+ if(SUCCEEDED(hr))hr=composition->CreateTargetForHwnd(hwnd,TRUE,&compositionTarget);
+ if(SUCCEEDED(hr))hr=composition->CreateVisual(&visual);
+ if(SUCCEEDED(hr))hr=visual->SetContent(swapChain);
+ if(SUCCEEDED(hr))hr=compositionTarget->SetRoot(visual);
+ if(SUCCEEDED(hr))hr=composition->Commit();
+ release(factory);release(adapter);release(dxgi);
+ if(FAILED(hr)||!makeSwapTarget()){releaseComposition();return false;}
+ IDXGIDevice1* pacing=nullptr;if(SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&pacing)))){pacing->SetMaximumFrameLatency(1);release(pacing);}
+ gpuComposition=true;width=w;height=h;return true;
+}
+bool resizeComposition(UINT w,UINT h){
+ context->OMSetRenderTargets(0,nullptr,nullptr);release(target);
+ if(FAILED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))||!makeSwapTarget())return false;
+ width=w;height=h;return true;
+}
+bool updateRegions(HWND hwnd,const std::vector<blossom::SurfaceRegion>& regions){
+ if(regions==lastRegions)return true;
+ HRGN combined=CreateRectRgn(0,0,0,0);if(!combined)return false;
+ for(auto& r:regions){HRGN part=CreateRectRgn(r.x,r.y,r.x+r.w,r.y+r.h);if(!part||CombineRgn(combined,combined,part,RGN_OR)==ERROR){if(part)DeleteObject(part);DeleteObject(combined);return false;}DeleteObject(part);}
+ if(!SetWindowRgn(hwnd,combined,FALSE)){DeleteObject(combined);return false;} // Windows owns the region on success
+ lastRegions=regions;return true;
+}
 
 void releaseSurface(){
  if(context)context->OMSetRenderTargets(0,nullptr,nullptr);
@@ -33,7 +83,7 @@ void releaseSurface(){
  if(memoryDC)DeleteDC(memoryDC);
  memoryDC=nullptr;bitmap=nullptr;oldBitmap=nullptr;pixels=nullptr;width=height=0;
 }
-void cleanup(){releaseSurface();if(context){context->Release();context=nullptr;}if(device){device->Release();device=nullptr;}}
+void cleanup(){releaseComposition();releaseSurface();if(context){context->Release();context=nullptr;}if(device){device->Release();device=nullptr;}}
 bool initDevice(bool software=false){
  const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0,D3D_FEATURE_LEVEL_10_0};
  auto make=[&](D3D_DRIVER_TYPE type){return D3D11CreateDevice(nullptr,type,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,levels,2,D3D11_SDK_VERSION,&device,nullptr,&context);};
@@ -67,7 +117,7 @@ void render(){
  context->ClearRenderTargetView(target,clear);
  ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
  context->OMSetRenderTargets(0,nullptr,nullptr);
- context->CopyResource(readback,surface);
+ if(!gpuComposition)context->CopyResource(readback,surface);
 }
 bool present(HWND hwnd){
  D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -123,8 +173,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int){
  WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=WndProc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"BlossomNativeUI";wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
  if(!RegisterClassExW(&wc))return 1;
  RECT a=workArea();
- HWND hwnd=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,wc.lpszClassName,L"Blossom",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
- if(!hwnd||!initDevice()||!createSurface(a.right-a.left,a.bottom-a.top)){
+ HWND hwnd=CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP|WS_EX_APPWINDOW,wc.lpszClassName,L"Blossom",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
+ bool initialized=hwnd&&initDevice();
+ if(initialized&&!createComposition(hwnd,a.right-a.left,a.bottom-a.top)){
+   // Recreate with layered styles for systems without GPU composition support.
+   DestroyWindow(hwnd);MSG stale{};while(PeekMessageW(&stale,nullptr,WM_QUIT,WM_QUIT,PM_REMOVE)){}
+   hwnd=CreateWindowExW(WS_EX_LAYERED|WS_EX_APPWINDOW,wc.lpszClassName,L"Blossom (compatibility mode)",WS_POPUP|WS_MINIMIZEBOX,a.left,a.top,a.right-a.left,a.bottom-a.top,nullptr,nullptr,instance,nullptr);
+   initialized=hwnd&&createSurface(a.right-a.left,a.bottom-a.top);
+ }
+ if(!initialized){
    cleanup();if(hwnd)DestroyWindow(hwnd);UnregisterClassW(wc.lpszClassName,instance);
    MessageBoxW(nullptr,L"Could not initialize the DirectX 11 transparent UI.",L"Blossom",MB_ICONERROR);return 2;
  }
@@ -140,10 +197,17 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int){
      auto start=Clock::now();MSG msg;
      while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);if(msg.message==WM_QUIT)done=true;}
      if(done)break;if(IsIconic(hwnd)){Sleep(50);continue;}
-     if(nextW&&nextH){UINT w=nextW,h=nextH;nextW=nextH=0;if((w!=width||h!=height)&&!createSurface(w,h)){result=4;break;}}
+     if(nextW&&nextH){UINT w=nextW,h=nextH;nextW=nextH=0;if((w!=width||h!=height)&&!(gpuComposition?resizeComposition(w,h):createSurface(w,h))){result=4;break;}}
      ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();ui.Draw();ImGui::Render();render();
-     if(!present(hwnd)){result=5;break;}
-     std::this_thread::sleep_until(start+std::chrono::milliseconds(16));
+     if(gpuComposition){
+       if(!updateRegions(hwnd,ui.Regions())){result=6;break;}
+       HRESULT status=swapChain->Present(1,0);
+       if(FAILED(status)){result=5;break;}
+       if(status==DXGI_STATUS_OCCLUDED)Sleep(16);
+     }else{
+       if(!present(hwnd)){result=5;break;}
+       std::this_thread::sleep_until(start+std::chrono::milliseconds(16));
+     }
    }
  }
  ImGui_ImplDX11_Shutdown();ImGui_ImplWin32_Shutdown();ImGui::DestroyContext();cleanup();DestroyWindow(hwnd);UnregisterClassW(wc.lpszClassName,instance);

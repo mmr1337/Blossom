@@ -1,6 +1,8 @@
 #pragma once
 #include <memory>
+#include <vector>
 namespace blossom {
+struct SurfaceRegion { int x,y,w,h; bool operator==(const SurfaceRegion& o) const {return x==o.x&&y==o.y&&w==o.w&&h==o.h;} };
 class Interface {
 public:
     Interface();
@@ -8,6 +10,7 @@ public:
     Interface(const Interface&) = delete;
     Interface& operator=(const Interface&) = delete;
     void Draw();
+    const std::vector<SurfaceRegion>& Regions() const;
 private:
     #ifdef BLOSSOM_NATIVE_TESTS
     friend int RunNativeTests();
