@@ -34,6 +34,39 @@ std::string lower(std::string s){for(char& c:s)c=(char)std::tolower((unsigned ch
 std::string str(const J& o,const char* k,const std::string& d=""){auto i=o.find(k);return i!=o.end()&&i->is_string()?i->get<std::string>():d;}
 std::string trim(std::string s){auto a=s.find_first_not_of(" \t\r\n");if(a==std::string::npos)return {};return s.substr(a,s.find_last_not_of(" \t\r\n")-a+1);}
 std::map<std::string,ImFont*> fonts;
+struct MoltoIcon { const char* name; int shard; ImWchar cp; };
+static const MoltoIcon moltoIcons[]={
+ {"target",2,59631}, // target-fill
+ {"bullet",5,60102}, // crosshair-simple-fill
+ {"smile",4,59599}, // smiley-fill
+ {"globe",5,60264}, // globe-hemisphere-west-fill
+ {"bomb",2,59897}, // bomb-fill
+ {"file",6,60127}, // file-text-fill
+ {"gear",3,60297}, // gear-six-fill
+ {"robot",3,59558}, // robot-fill
+ {"wrench",6,60713}, // wrench-fill
+ {"cube",3,59187}, // cube-fill
+ {"search",2,60300}, // magnifying-glass-bold
+ {"user",2,60660}, // user-fill
+ {"key",1,59290}, // key-fill
+ {"grip",5,60138}, // dots-six-vertical-fill
+ {"check",5,60039}, // check-bold
+ {"layout",1,60681}, // squares-four-fill
+ {"reset",4,59864}, // arrow-counter-clockwise-bold
+ {"close",5,60766}, // x-bold
+};
+static ImFont* moltoFonts[7]{};
+static const ImWchar moltoRange1[]={59290,59290,60681,60681,0};
+static const ImWchar moltoRange2[]={59631,59631,59897,59897,60300,60300,60660,60660,0};
+static const ImWchar moltoRange3[]={60297,60297,59558,59558,59187,59187,0};
+static const ImWchar moltoRange4[]={59599,59599,59864,59864,0};
+static const ImWchar moltoRange5[]={60102,60102,60264,60264,60138,60138,60039,60039,60766,60766,0};
+static const ImWchar moltoRange6[]={60127,60127,60713,60713,0};
+static const ImWchar* moltoRanges[]={nullptr,moltoRange1,moltoRange2,moltoRange3,moltoRange4,moltoRange5,moltoRange6};
+static bool iconGlyph(const std::string& name,ImFont*& font,ImWchar& cp){
+ for(const auto& item:moltoIcons)if(name==item.name){font=moltoFonts[item.shard];cp=item.cp;return font&&font->FindGlyphNoFallback(cp);}
+ return false;
+}
 ImFont* pickFont(std::string family,std::string weight){auto i=fonts.find(family+"/"+weight);if(i!=fonts.end())return i->second;i=fonts.find(family+"/SemiBold");if(i!=fonts.end())return i->second;i=fonts.find("Inter/"+weight);if(i!=fonts.end())return i->second;return ImGui::GetFont();}
 ImGuiKey parseKey(const std::string& k){if(k=="RightShift")return ImGuiKey_RightShift;if(k=="LeftShift")return ImGuiKey_LeftShift;if(k=="RightControl")return ImGuiKey_RightCtrl;if(k=="LeftControl")return ImGuiKey_LeftCtrl;if(k=="RightAlt")return ImGuiKey_RightAlt;if(k=="LeftAlt")return ImGuiKey_LeftAlt;for(int n=ImGuiKey_NamedKey_BEGIN;n<ImGuiKey_NamedKey_END;n++)if(k==ImGui::GetKeyName((ImGuiKey)n))return (ImGuiKey)n;return ImGuiKey_None;}
 std::string keyName(ImGuiKey k){switch(k){case ImGuiKey_None:return "-";case ImGuiKey_RightShift:return "RS";case ImGuiKey_LeftShift:return "LS";case ImGuiKey_RightCtrl:return "RC";case ImGuiKey_LeftCtrl:return "LC";case ImGuiKey_RightAlt:return "RA";case ImGuiKey_LeftAlt:return "LA";case ImGuiKey_MouseRight:return "M2";case ImGuiKey_MouseMiddle:return "M3";default:return ImGui::GetKeyName(k);}}
@@ -43,7 +76,7 @@ struct Entry{std::string id,name,tab,section,kind;};
 struct Note{std::string text;double until;Spring x,y,alpha;};
 }
 void LoadFonts(){
- auto& io=ImGui::GetIO();fonts.clear();
+ auto& io=ImGui::GetIO();fonts.clear();for(auto& font:moltoFonts)font=nullptr;
  const char* families[]={"Inter","Builder Sans","Roboto","Montserrat","Source Sans Pro","Ubuntu","Nunito","Arimo"};
  const char* weights[]={"Regular","Medium","SemiBold","Bold"};
  static const ImWchar ranges[]={0x0020,0x024F,0x0400,0x052F,0x2000,0x206F,0x2190,0x2199,0};
@@ -58,6 +91,15 @@ void LoadFonts(){
 #ifdef _WIN32
  const char* win=std::getenv("WINDIR");auto dir=std::filesystem::path(win?win:"C:/Windows")/"Fonts";if(!fonts.count("Inter/Regular"))load("Inter","Regular",dir/"segoeui.ttf");if(!fonts.count("Inter/Medium"))load("Inter","Medium",dir/"segoeui.ttf");if(!fonts.count("Inter/SemiBold"))load("Inter","SemiBold",dir/"seguisb.ttf");if(!fonts.count("Inter/Bold"))load("Inter","Bold",dir/"segoeuib.ttf");
 #endif
+ #ifdef _WIN32
+ // Molto's own Phosphor font shards, subset at build time.
+ for(int shard=1;shard<=6;++shard){
+ HRSRC res=FindResourceW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2000+shard),MAKEINTRESOURCEW(10));
+ if(!res)continue;HGLOBAL loaded=LoadResource(GetModuleHandleW(nullptr),res);void* bytes=LockResource(loaded);
+ DWORD length=SizeofResource(GetModuleHandleW(nullptr),res);
+ if(bytes&&length){auto config=cfg();config.FontDataOwnedByAtlas=false;moltoFonts[shard]=io.Fonts->AddFontFromMemoryTTF(bytes,static_cast<int>(length),24,&config,moltoRanges[shard]);}
+ }
+ #endif
  if(fonts.empty())io.Fonts->AddFontDefault();else if(fonts.count("Inter/SemiBold"))io.FontDefault=fonts.at("Inter/SemiBold");else io.FontDefault=fonts.begin()->second;
 }
 struct Interface::Impl{
@@ -90,7 +132,20 @@ struct Interface::Impl{
  void border(Rect r,const char* k="Outline",float rad=0,float a=1){dl->AddRect(r.a(),r.b(),C(k,a),rad,0,1);}
  void line(ImVec2 a,ImVec2 b,const char* k,float thick=1){dl->AddLine(a,b,C(k),thick);}
  void label(Rect r,std::string s,const char* color="Text",float sz=12,bool center=false,bool bold=false){s=caseText(s);auto f=pickFont(family,bold||casing=="Bold Case"?"Bold":weight);auto size=f->CalcTextSizeA(sz,10000,0,s.c_str());float x=center?r.x+(r.w-size.x)/2:r.x;float y=r.y+(r.h-size.y)/2;dl->PushClipRect(r.a(),r.b(),true);dl->AddText(f,sz,V(std::round(x),std::round(y)),C(color),s.c_str());dl->PopClipRect();}
- void icon(std::string name,float x,float y,float size,const char* fg="InactiveText",const char* bg="Background"){if(name=="search"){dl->AddCircle(V(x+size*.41f,y+size*.41f),size*.28f,C(fg),0,1.5f);line(V(x+size*.61f,y+size*.61f),V(x+size*.92f,y+size*.92f),fg,1.6f);return;}auto& icons=data["icons"];if(!icons.contains(name))return;float z=size/16;for(auto& a:icons[name]){if(!a.is_array()||a.size()<6)continue;const char* k=a[0]=="h"?bg:fg;float px=a[1].get<float>()*z+x,py=a[2].get<float>()*z+y,w=a[3].get<float>()*z,h=a[4].get<float>()*z,rad=std::min({a[5].get<float>()*z,w/2,h/2});if(a.size()<7||a[6]==0){fill({px,py,w,h},k,rad);continue;}float angle=a[6].get<float>()*3.14159265f/180;ImVec2 pts[4];float cx=px+w/2,cy=py+h/2;for(int j=0;j<4;j++){float xx=(j==0||j==3?-1:1)*w/2,yy=(j<2?-1:1)*h/2;pts[j]=V(cx+xx*std::cos(angle)-yy*std::sin(angle),cy+xx*std::sin(angle)+yy*std::cos(angle));}dl->AddConvexPolyFilled(pts,4,C(k));}}
+ void icon(std::string name,float x,float y,float size,const char* fg="InactiveText",const char* bg="Background"){
+ ImFont* font=nullptr;ImWchar cp=0;
+ if(iconGlyph(name,font,cp)){
+   auto* glyph=font->FindGlyphNoFallback(cp);
+   const float scale=size/font->FontSize;
+   // Center actual glyph ink rather than font advances/baselines.
+   const float px=std::round(x+(size-(glyph->X1-glyph->X0)*scale)*.5f-glyph->X0*scale);
+   const float py=std::round(y+(size-(glyph->Y1-glyph->Y0)*scale)*.5f-glyph->Y0*scale);
+   char utf8[4]={static_cast<char>(0xE0|(cp>>12)),static_cast<char>(0x80|((cp>>6)&63)),static_cast<char>(0x80|(cp&63)),0};
+   dl->AddText(font,size,V(px,py),C(fg),utf8);
+   return;
+ }
+ // Only the original Blossom brand mark and resource-free development builds use legacy drawing.
+ if(name=="search"){dl->AddCircle(V(x+size*.41f,y+size*.41f),size*.28f,C(fg),0,1.5f);line(V(x+size*.61f,y+size*.61f),V(x+size*.92f,y+size*.92f),fg,1.6f);return;}auto& icons=data["icons"];if(!icons.contains(name))return;float z=size/16;for(auto& a:icons[name]){if(!a.is_array()||a.size()<6)continue;const char* k=a[0]=="h"?bg:fg;float px=a[1].get<float>()*z+x,py=a[2].get<float>()*z+y,w=a[3].get<float>()*z,h=a[4].get<float>()*z,rad=std::min({a[5].get<float>()*z,w/2,h/2});if(a.size()<7||a[6]==0){fill({px,py,w,h},k,rad);continue;}float angle=a[6].get<float>()*3.14159265f/180;ImVec2 pts[4];float cx=px+w/2,cy=py+h/2;for(int j=0;j<4;j++){float xx=(j==0||j==3?-1:1)*w/2,yy=(j<2?-1:1)*h/2;pts[j]=V(cx+xx*std::cos(angle)-yy*std::sin(angle),cy+xx*std::sin(angle)+yy*std::cos(angle));}dl->AddConvexPolyFilled(pts,4,C(k));}}
  bool hover(Rect r){return (!popupRendering||popupOpen)&&(overlayPass||(!searchOpen&&!popupOpen))&&clip.has(mouse)&&r.has(mouse)&&shown&&dragMode!="section"&&dragMode!="section_settle";}
  bool hit(Rect r,int btn=0){if(!consumed&&hover(r)&&ImGui::IsMouseClicked(btn)){consumed=true;return true;}return false;}
  bool button(Rect r,const std::string& id,const std::string& text,bool center=true){bool h=hover(r);float a=A(id+"/hover",h?1:0,Fast);Color bg=mix(col("Element"),col("HoveredElement"),std::clamp(a,0.f,1.f));if(h&&ImGui::IsMouseDown(0))bg=mix(bg,col("Inline"),.5f);gradient(r,bg,3);border(r,"Outline",3);label({r.x+5,r.y,r.w-10,r.h},text,"Text",12,center);return hit(r);}
@@ -212,7 +267,7 @@ struct Interface::Impl{
  else if(kind=="color"||kind=="animation"){Rect sv{x+11,y+11,172,166},hr{x+195,y+11,10,166},ar{x+11,y+189,194,10};Color white{1,1,1,1},black{0,0,0,1},transBlack{0,0,0,0},pure=hsv(it.h,1,1);dl->AddRectFilledMultiColor(sv.a(),sv.b(),pack(white,alpha),pack(pure,alpha),pack(pure,alpha),pack(white,alpha));dl->AddRectFilledMultiColor(sv.a(),sv.b(),pack(transBlack,alpha),pack(transBlack,alpha),pack(black,alpha),pack(black,alpha));for(int i=0;i<6;i++){Rect rr{hr.x,hr.y+hr.h*i/6,hr.w,hr.h/6};auto c=hsv(i/6.f,1,1),d=hsv((i+1)/6.f,1,1);dl->AddRectFilledMultiColor(rr.a(),rr.b(),pack(c,alpha),pack(c,alpha),pack(d,alpha),pack(d,alpha));}for(int i=0;i<33;i++)for(int j=0;j<2;j++)fill({ar.x+i*6,ar.y+j*5,std::min(6.f,ar.w-i*6),5},((i+j)%2)?Color{.34f,.34f,.34f,1}:Color{.65f,.65f,.65f,1});Color clear=it.rgba;clear[3]=0;dl->AddRectFilledMultiColor(ar.a(),ar.b(),pack(it.rgba,alpha),pack(clear,alpha),pack(clear,alpha),pack(it.rgba,alpha));auto ring=[&](ImVec2 p,Color c){dl->AddCircleFilled(p,5,pack(c,alpha));dl->AddCircle(p,5,C("Text"),0,1.5f);};ring(V(sv.x+6+A(it.id+"/s",it.s,Knob)*(sv.w-12),sv.y+6+(1-A(it.id+"/v",it.v,Knob))*(sv.h-12)),it.rgba);ring(V(hr.x+5,hr.y+6+A(it.id+"/h",it.h,Knob)*(hr.h-12)),pure);ring(V(ar.x+6+A(it.id+"/a",it.alpha,Knob)*(ar.w-12),ar.y+5),it.rgba);if(kind=="color"){if(hit(sv))dragOverlay="sv";if(hit({hr.x-5,hr.y,20,hr.h}))dragOverlay="hue";if(hit({ar.x,ar.y-5,ar.w,20}))dragOverlay="alpha";}if(ImGui::IsMouseDown(0)){if(dragOverlay=="sv"){it.s=std::clamp((mouse.x-sv.x-6)/(sv.w-12),0.f,1.f);it.v=1-std::clamp((mouse.y-sv.y-6)/(sv.h-12),0.f,1.f);setColor(it);}else if(dragOverlay=="hue"){it.h=std::clamp((mouse.y-hr.y-6)/(hr.h-12),0.f,.99999f);setColor(it);}else if(dragOverlay=="alpha")it.alpha=std::clamp((mouse.x-ar.x-6)/(ar.w-12),0.f,1.f);}else dragOverlay.clear();label({x+10,y+210,w-20,16},"Animations");Rect b{x+11,y+232,w-22,26};if(button(b,it.id+"/animation",it.animation,false))popupKind=kind=="animation"?"color":"animation";icon("layout",b.x+b.w-20,b.y+6,14,"InactiveText","Element");if(kind=="animation"){Rect p{x+11,y+158,w-22,72};fill(p,"Background",3);border(p,"Outline",3);int k=0;for(auto s:{"None","Rainbow","Pulse"}){Rect r{p.x,p.y+24*k++,p.w,24};if(it.animation==s)fill({r.x+6,r.y+6,3,12},"Accent",1);label({r.x+14,r.y,r.w-20,r.h},s,it.animation==s?"Text":"InactiveText");if(hit(r)){it.animation=s;popupKind="color";}}}}
  alpha=prev;overlayPass=false;popupRendering=false;}
  void searchGo(const Entry& e){selectTab(e.tab);searchJump=e.id;searchOpen=false;}
- void drawSearch(){float a=searchAlpha.step(searchOpen?1:0,dt,searchOpen?Smooth:Fast);if(a<.003f&&!searchOpen)return;alpha=std::clamp(a,0.f,1.f);overlayPass=true;Rect window{wx.x,wy.x,ww.x,wh.x};fill(window,Color{0,0,0,.55f},6);float w=std::min(420.f,window.w-20),h=std::min(340.f,window.h-20);Rect m{window.x+(window.w-w)/2,window.y+(window.h-h)/2+searchOffset.step(searchOpen?0:7,dt,Smooth),w,h};fill(m,"Background",6);border(m,"Outline",6);label({m.x+20,m.y+10,w-60,24},query[0]?query.data():"Search","Text",14);if(button({m.x+w-42,m.y+10,26,24},"search/close","x"))searchOpen=false;if(!consumed&&ImGui::IsMouseClicked(0)&&window.has(mouse)&&!m.has(mouse)){searchOpen=false;consumed=true;}if(searchOpen){ImGui::SetCursorScreenPos(V(m.x+21,m.y+43));ImGui::SetNextItemWidth(w-42);inputStyle(34);if(focusSearch){ImGui::SetKeyboardFocusHere();focusSearch=false;}bool enter=ImGui::InputTextWithHint("##BlossomSearch","Type to search...",query.data(),query.size(),ImGuiInputTextFlags_EnterReturnsTrue);if(ImGui::IsItemEdited())searchScroll=0;endInputStyle();std::string q=lower(query.data());std::vector<const Entry*> matches;if(!q.empty())for(auto& e:index)if(lower(e.name).find(q)!=std::string::npos&&matches.size()<30)matches.push_back(&e);if(enter&&!matches.empty())searchGo(*matches.front());Rect r{m.x+20,m.y+88,m.w-40,m.h-98};if(hover(r))searchScroll=std::clamp(searchScroll-ImGui::GetIO().MouseWheel*42,0.f,std::max(0.f,float(matches.size())*48-r.h));Rect saved=clip;clip=intersect(clip,r);dl->PushClipRect(clip.a(),clip.b(),true);float y=r.y-A("search/scroll",searchScroll,Follow);for(auto e:matches){Rect b{r.x,y,r.w,44};if(hover(b))fill(b,"HoveredElement",4,.3f);fill({b.x+4,b.y+8,3,28},"Accent",1);label({b.x+14,b.y+5,b.w-18,18},e->name,"Text",13);label({b.x+14,b.y+22,b.w-18,16},e->tab+" / "+sections.at(e->section).name+" - "+e->kind,"InactiveText",11);if(hit(b)){searchGo(*e);break;}y+=48;}if(matches.empty()&&!q.empty())label(r,"No results","InactiveText",12,true);dl->PopClipRect();clip=saved;}overlayPass=false;alpha=1;}
+ void drawSearch(){float a=searchAlpha.step(searchOpen?1:0,dt,searchOpen?Smooth:Fast);if(a<.003f&&!searchOpen)return;alpha=std::clamp(a,0.f,1.f);overlayPass=true;Rect window{wx.x,wy.x,ww.x,wh.x};fill(window,Color{0,0,0,.55f},6);float w=std::min(420.f,window.w-20),h=std::min(340.f,window.h-20);Rect m{window.x+(window.w-w)/2,window.y+(window.h-h)/2+searchOffset.step(searchOpen?0:7,dt,Smooth),w,h};fill(m,"Background",6);border(m,"Outline",6);label({m.x+20,m.y+10,w-60,24},query[0]?query.data():"Search","Text",14);if(button({m.x+w-42,m.y+10,26,24},"search/close",""))searchOpen=false;icon("close",m.x+w-36,m.y+15,14,"Text","Element");if(!consumed&&ImGui::IsMouseClicked(0)&&window.has(mouse)&&!m.has(mouse)){searchOpen=false;consumed=true;}if(searchOpen){ImGui::SetCursorScreenPos(V(m.x+21,m.y+43));ImGui::SetNextItemWidth(w-42);inputStyle(34);if(focusSearch){ImGui::SetKeyboardFocusHere();focusSearch=false;}bool enter=ImGui::InputTextWithHint("##BlossomSearch","Type to search...",query.data(),query.size(),ImGuiInputTextFlags_EnterReturnsTrue);if(ImGui::IsItemEdited())searchScroll=0;endInputStyle();std::string q=lower(query.data());std::vector<const Entry*> matches;if(!q.empty())for(auto& e:index)if(lower(e.name).find(q)!=std::string::npos&&matches.size()<30)matches.push_back(&e);if(enter&&!matches.empty())searchGo(*matches.front());Rect r{m.x+20,m.y+88,m.w-40,m.h-98};if(hover(r))searchScroll=std::clamp(searchScroll-ImGui::GetIO().MouseWheel*42,0.f,std::max(0.f,float(matches.size())*48-r.h));Rect saved=clip;clip=intersect(clip,r);dl->PushClipRect(clip.a(),clip.b(),true);float y=r.y-A("search/scroll",searchScroll,Follow);for(auto e:matches){Rect b{r.x,y,r.w,44};if(hover(b))fill(b,"HoveredElement",4,.3f);fill({b.x+4,b.y+8,3,28},"Accent",1);label({b.x+14,b.y+5,b.w-18,18},e->name,"Text",13);label({b.x+14,b.y+22,b.w-18,16},e->tab+" / "+sections.at(e->section).name+" - "+e->kind,"InactiveText",11);if(hit(b)){searchGo(*e);break;}y+=48;}if(matches.empty()&&!q.empty())label(r,"No results","InactiveText",12,true);dl->PopClipRect();clip=saved;}overlayPass=false;alpha=1;}
  void drawOverlays(){
  overlayPass=true;bool saveShown=shown;shown=true;
  auto textW=[&](const std::string& str,float sz=12.f){auto* f=pickFont(family,casing=="Bold Case"?"Bold":weight);return f->CalcTextSizeA(sz,10000,0,caseText(str).c_str()).x;};
@@ -259,6 +314,8 @@ int RunNativeTests(){
  int failures=0;auto check=[&](bool ok,const char* name){std::printf("%s: %s\n",name,ok?"PASS":"FAIL");if(!ok)++failures;};
  check(fonts.size()>=28,"embedded font assets");
  check(io.Fonts->Build(),"font atlas");
+ for(const auto& entry:moltoIcons){ImFont* f=nullptr;ImWchar cp=0;check(iconGlyph(entry.name,f,cp),"Molto Phosphor glyph present");}
+ check(sizeof(moltoIcons)/sizeof(moltoIcons[0])==18,"all mapped icon roles");
  const char* families[]={"Inter","Roboto","Montserrat","Source Sans Pro","Ubuntu","Nunito","Arimo"};
  std::set<ImFont*> unique;for(auto family:families){for(auto weight:{"Regular","Medium","SemiBold","Bold"})check(fonts.count(std::string(family)+"/"+weight)>0,"font face available");unique.insert(pickFont(family,"Regular"));}
  check(unique.size()==7,"separate font families");

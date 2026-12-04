@@ -60,8 +60,31 @@ for wi,variant in enumerate(["Regular","Semibold","Semibold","Bold"]):
 licenses.append("Ubuntu\n"+download("ufl/ubuntu/UFL.txt").decode("utf-8-sig"))
 for wi,variant in enumerate(["Regular","Medium","Medium","Bold"]):
     record(1020+wi,download("ufl/ubuntu/Ubuntu-"+variant+".ttf"))
+# Molto provides the actual glyph outlines; use pinned shards and verified names.
+import json
+MOLTO_PIN="88a6ac2ff9cf5143af2e0513981dee9f82fbd4e4"
+MOLTO_BASE="https://raw.githubusercontent.com/notpoiu/Molto/"+MOLTO_PIN+"/site/fonts/phosphor/"
+ICON_MAP=[["target","target-fill",2,59631],["bullet","crosshair-simple-fill",5,60102],["smile","smiley-fill",4,59599],["globe","globe-hemisphere-west-fill",5,60264],["bomb","bomb-fill",2,59897],["file","file-text-fill",6,60127],["gear","gear-six-fill",3,60297],["robot","robot-fill",3,59558],["wrench","wrench-fill",6,60713],["cube","cube-fill",3,59187],["search","magnifying-glass-bold",2,60300],["user","user-fill",2,60660],["key","key-fill",1,59290],["grip","dots-six-vertical-fill",5,60138],["check","check-bold",5,60039],["layout","squares-four-fill",1,60681],["reset","arrow-counter-clockwise-bold",4,59864],["close","x-bold",5,60766]]
+for shard in range(1,7):
+    selected=[(name,cp) for role,name,sh,cp in ICON_MAP if sh==shard]
+    mapping=json.loads(fetch(MOLTO_BASE+f"phosphor-{shard}.codepoints.json"))["icons"]
+    for name,cp in selected:
+        assert mapping[name]==cp,(name,cp)
+    font=TTFont(io.BytesIO(fetch(MOLTO_BASE+f"phosphor-{shard}.ttf")))
+    cmap=font.getBestCmap()
+    assert all(cp in cmap for name,cp in selected)
+    options=subset.Options()
+    options.name_IDs=["*"]
+    sub=subset.Subsetter(options=options)
+    sub.populate(unicodes={cp for name,cp in selected})
+    sub.subset(font)
+    b=io.BytesIO()
+    font.save(b)
+    record(2000+shard,b.getvalue())
+licenses.append("Icons: Phosphor via Molto, https://molto.pages.dev/ ; https://github.com/notpoiu/Molto/tree/"+MOLTO_PIN+"\n"+fetch("https://raw.githubusercontent.com/phosphor-icons/core/main/LICENSE").decode("utf-8-sig"))
+print(f"Verified and embedded {len(ICON_MAP)} Molto Phosphor glyphs.")
 (OUT/"FONT-LICENSES.txt").write_text("\n\n".join(licenses),encoding="utf-8")
 resources.append(f'1999 RCDATA "{(OUT/"FONT-LICENSES.txt").as_posix()}"')
 (OUT/"fonts.rc").write_text("\n".join(resources)+"\n",encoding="ascii")
-assert len(resources)==29
-print(f"Prepared {len(resources)-1} embedded font faces and license resource.")
+assert len(resources)==35
+print(f"Prepared {len(resources)-1} embedded text/icon font resources and license resource.")
